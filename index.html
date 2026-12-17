@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Mode Tab Groups</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --accent: #3b82f6; --border: #334155; --green: #10b981; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); max-width: 850px; margin: 0 auto; padding: 20px; line-height: 1.5; }
+    h1, h3 { margin-top: 0; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+    .group-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 12px; gap: 10px; }
+    .btn-group { display: flex; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
+    button { background: var(--accent); color: white; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; font-size: 13px; }
+    button:hover { opacity: 0.9; }
+    button.secondary { background: #334155; }
+    button.success { background: var(--green); color: #064e3b; }
+    textarea { width: 100%; box-sizing: border-box; background: #0f172a; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-family: monospace; height: 180px; margin: 12px 0; resize: vertical; }
+    .link-item { display: block; color: #93c5fd; text-decoration: none; padding: 6px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; border-bottom: 1px solid rgba(51, 65, 85, 0.4); }
+    .link-item:last-child { border-bottom: none; }
+    .link-item:hover { text-decoration: underline; color: #bfdbfe; }
+    .alert { background: #1e3a8a; border: 1px solid #3b82f6; padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+    <h1 style="margin: 0;">AI Mode Tab Groups</h1>
+    <button class="secondary" onclick="toggleEditor()">Edit / Export HTML</button>
+  </div>
+
+  <!-- Live Builder / Editor Panel -->
+  <div id="editor-panel" class="card">
+    <h3>Load & Bake Your Links</h3>
+    <p style="font-size: 14px; color: #cbd5e1; margin-top: 0;">
+      Choose your <strong>Other.md</strong> file (or paste the text below), then click <strong>Download Self-Contained index.html</strong>. Upload that downloaded file to GitHub Pages.
+    </p>
+    <input type="file" id="file-input" accept=".md,.txt" onchange="handleFileUpload(event)" style="font-size: 14px; color: #cbd5e1;" />
+    <textarea id="md-editor" placeholder="Or paste your Markdown tab groups here..."></textarea>
+    <div class="btn-group">
+      <button onclick="previewMarkdown()">Preview Groups</button>
+      <button class="success" onclick="exportHtml()">Download Self-Contained index.html</button>
+    </div>
+  </div>
+
+  <div class="alert">
+    <strong>Safari Tip:</strong> Allow pop-ups for this site once when prompted so <strong>Open All</strong> can launch every tab in a group. Or use <strong>Copy URLs</strong> with a 2-step Apple Shortcut (<em>Get Clipboard → Open URLs</em>).
+  </div>
+
+  <div id="groups-container"></div>
+
+  <!-- Embedded Data Storage -->
+  <script id="raw-tabs" type="text/markdown"></script>
+
+  <script>
+    let parsedGroups = [];
+
+    function init() {
+      const embedded = document.getElementById('raw-tabs').textContent.trim();
+      if (embedded) {
+        document.getElementById('md-editor').value = embedded;
+        document.getElementById('editor-panel').classList.add('hidden');
+        renderFromMarkdown(embedded);
+      }
+    }
+
+    function toggleEditor() {
+      document.getElementById('editor-panel').classList.toggle('hidden');
+    }
+
+    function handleFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        document.getElementById('md-editor').value = e.target.result;
+        previewMarkdown();
+      };
+      reader.readAsText(file);
+    }
+
+    function previewMarkdown() {
+      const md = document.getElementById('md-editor').value;
+      renderFromMarkdown(md);
+    }
+
+    function renderFromMarkdown(md) {
+      const lines = md.split('\n');
+      parsedGroups = [];
+      let currentGroup = { name: 'General', links: [] };
+
+      const groupRegex = /^\*\*(.+?)\*\*/;
+      const linkRegex = /^\*\s*\[(.+?)\]\((https?:\/\/[^\s)]+)\)/;
+
+      lines.forEach(line => {
+        const trimmed = line.trim();
+        const groupMatch = trimmed.match(groupRegex);
+        const linkMatch = trimmed.match(linkRegex);
+
+        if (groupMatch) {
+          if (currentGroup.links.length > 0) parsedGroups.push(currentGroup);
+          currentGroup = { name: groupMatch[1], links: [] };
+        } else if (linkMatch) {
+          currentGroup.links.push({ title: linkMatch[1], url: linkMatch[2] });
+        }
+      });
+      if (currentGroup.links.length > 0) parsedGroups.push(currentGroup);
+
+      const container = document.getElementById('groups-container');
+      container.innerHTML = '';
+
+      parsedGroups.forEach((group, index) => {
+        const card = document.createElement('div');
+        card.className = 'card';
+
+        const linksHtml = group.links.map(l =>
+          `<a class="link-item" href="${l.url}" target="_blank" rel="noopener noreferrer">${l.title}</a>`
+        ).join('');
+
+        card.innerHTML = `
+          <div class="group-header">
+            <h3>${group.name} (${group.links.length})</h3>
+            <div class="btn-group">
+              <button class="secondary" onclick="copyGroupUrls(${index})">Copy URLs</button>
+              <button onclick="openGroup(${index})">Open All</button>
+            </div>
+          </div>
+          <div>${linksHtml}</div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function openGroup(index) {
+      parsedGroups[index].links.forEach(link => {
+        window.open(link.url, '_blank');
+      });
+    }
+
+    function copyGroupUrls(index) {
+      const urls = parsedGroups[index].links.map(l => l.url).join('\n');
+      navigator.clipboard.writeText(urls).then(() => {
+        alert(`Copied ${parsedGroups[index].links.length} URLs from "${parsedGroups[index].name}"!`);
+      });
+    }
+
+    function exportHtml() {
+      const md = document.getElementById('md-editor').value.trim();
+      if (!md) {
+        alert('Please upload your Other.md file or paste your Markdown list first.');
+        return;
+      }
+
+      const safeMd = md.replace(/<\/script>/gi, '<\\/script>');
+      const clone = document.documentElement.cloneNode(true);
+      clone.querySelector('#raw-tabs').textContent = '\n' + safeMd + '\n';
+      clone.querySelector('#md-editor').textContent = '';
+      clone.querySelector('#groups-container').innerHTML = '';
+      clone.querySelector('#editor-panel').classList.add('hidden');
+
+      const finalHtml = '<!DOCTYPE html>\n' + clone.outerHTML;
+      const blob = new Blob([finalHtml], { type: 'text/html' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'index.html';
+      a.click();
+    }
+
+    init();
+  </script>
+</body>
+</html>
