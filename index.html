@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AI Mode Tab Groups</title>
+  <title>All Saved Tab Groups</title>
   <style>
-    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --accent: #3b82f6; --border: #334155; --green: #10b981; }
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --accent: #3b82f6; --border: #334155; --green: #10b981; --purple: #8b5cf6; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); max-width: 850px; margin: 0 auto; padding: 20px; line-height: 1.5; }
     h1, h3 { margin-top: 0; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 20px; }
     .group-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 12px; gap: 10px; }
     .btn-group { display: flex; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
@@ -15,74 +16,43 @@
     button:hover { opacity: 0.9; }
     button.secondary { background: #334155; }
     button.success { background: var(--green); color: #064e3b; }
-    textarea { width: 100%; box-sizing: border-box; background: #0f172a; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-family: monospace; height: 180px; margin: 12px 0; resize: vertical; }
+    button.shortcut { background: var(--purple); color: white; }
     .link-item { display: block; color: #93c5fd; text-decoration: none; padding: 6px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; border-bottom: 1px solid rgba(51, 65, 85, 0.4); }
     .link-item:last-child { border-bottom: none; }
     .link-item:hover { text-decoration: underline; color: #bfdbfe; }
     .alert { background: #1e3a8a; border: 1px solid #3b82f6; padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; }
-    .hidden { display: none; }
   </style>
 </head>
 <body>
 
-  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-    <h1 style="margin: 0;">AI Mode Tab Groups</h1>
-    <button class="secondary" onclick="toggleEditor()">Edit / Export HTML</button>
-  </div>
-
-  <!-- Live Builder / Editor Panel -->
-  <div id="editor-panel" class="card">
-    <h3>Load & Bake Your Links</h3>
-    <p style="font-size: 14px; color: #cbd5e1; margin-top: 0;">
-      Choose your <strong>Other.md</strong> file (or paste the text below), then click <strong>Download Self-Contained index.html</strong>. Upload that downloaded file to GitHub Pages.
-    </p>
-    <input type="file" id="file-input" accept=".md,.txt" onchange="handleFileUpload(event)" style="font-size: 14px; color: #cbd5e1;" />
-    <textarea id="md-editor" placeholder="Or paste your Markdown tab groups here..."></textarea>
+  <div class="top-bar">
+    <h1 style="margin: 0;" id="page-title">Saved Tab Groups</h1>
     <div class="btn-group">
-      <button onclick="previewMarkdown()">Preview Groups</button>
-      <button class="success" onclick="exportHtml()">Download Self-Contained index.html</button>
+      <button class="shortcut" onclick="copyShortcutJson()">Copy JSON for Shortcut</button>
+      <button class="secondary" onclick="copyEverySingleUrl()">Copy Every URL</button>
+      <button class="success" onclick="openEverySingleTab()">Open Every Tab</button>
     </div>
   </div>
 
   <div class="alert">
-    <strong>Safari Tip:</strong> Allow pop-ups for this site once when prompted so <strong>Open All</strong> can launch every tab in a group. Or use <strong>Copy URLs</strong> with a 2-step Apple Shortcut (<em>Get Clipboard → Open URLs</em>).
+    <strong>Auto-Create Tab Groups:</strong> Tap <strong>Copy JSON for Shortcut</strong> and run the companion Apple Shortcut to automatically build native Safari Tab Groups and load every tab inside them.
   </div>
 
-  <div id="groups-container"></div>
-
-  <!-- Embedded Data Storage -->
-  <script id="raw-tabs" type="text/markdown"></script>
+  <div id="groups-container"><p>Loading Other.md...</p></div>
 
   <script>
     let parsedGroups = [];
 
-    function init() {
-      const embedded = document.getElementById('raw-tabs').textContent.trim();
-      if (embedded) {
-        document.getElementById('md-editor').value = embedded;
-        document.getElementById('editor-panel').classList.add('hidden');
-        renderFromMarkdown(embedded);
+    async function loadMarkdownFile() {
+      const container = document.getElementById('groups-container');
+      try {
+        const response = await fetch('./Other.md?t=' + Date.now());
+        if (!response.ok) throw new Error('Could not find Other.md in the repository.');
+        const md = await response.text();
+        renderFromMarkdown(md);
+      } catch (err) {
+        container.innerHTML = `<p style="color:#f87171;">Error: ${err.message}</p>`;
       }
-    }
-
-    function toggleEditor() {
-      document.getElementById('editor-panel').classList.toggle('hidden');
-    }
-
-    function handleFileUpload(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = e => {
-        document.getElementById('md-editor').value = e.target.result;
-        previewMarkdown();
-      };
-      reader.readAsText(file);
-    }
-
-    function previewMarkdown() {
-      const md = document.getElementById('md-editor').value;
-      renderFromMarkdown(md);
     }
 
     function renderFromMarkdown(md) {
@@ -91,21 +61,30 @@
       let currentGroup = { name: 'General', links: [] };
 
       const groupRegex = /^\*\*(.+?)\*\*/;
-      const linkRegex = /^\*\s*\[(.+?)\]\((https?:\/\/[^\s)]+)\)/;
+      const linkRegex = /^[\*\-]\s*\[(.+?)\]\((https?:\/\/.+)\)$/;
 
       lines.forEach(line => {
         const trimmed = line.trim();
+        if (!trimmed) return;
+
         const groupMatch = trimmed.match(groupRegex);
         const linkMatch = trimmed.match(linkRegex);
 
         if (groupMatch) {
           if (currentGroup.links.length > 0) parsedGroups.push(currentGroup);
-          currentGroup = { name: groupMatch[1], links: [] };
+          currentGroup = { name: groupMatch[1].trim(), links: [] };
         } else if (linkMatch) {
-          currentGroup.links.push({ title: linkMatch[1], url: linkMatch[2] });
+          const title = linkMatch[1].trim();
+          const url = linkMatch[2].trim();
+          if (title && url) {
+            currentGroup.links.push({ title, url });
+          }
         }
       });
       if (currentGroup.links.length > 0) parsedGroups.push(currentGroup);
+
+      const totalLinks = parsedGroups.reduce((sum, g) => sum + g.links.length, 0);
+      document.getElementById('page-title').innerText = `Saved Tab Groups (${totalLinks} tabs)`;
 
       const container = document.getElementById('groups-container');
       container.innerHTML = '';
@@ -138,6 +117,14 @@
       });
     }
 
+    function openEverySingleTab() {
+      parsedGroups.forEach(group => {
+        group.links.forEach(link => {
+          window.open(link.url, '_blank');
+        });
+      });
+    }
+
     function copyGroupUrls(index) {
       const urls = parsedGroups[index].links.map(l => l.url).join('\n');
       navigator.clipboard.writeText(urls).then(() => {
@@ -145,29 +132,24 @@
       });
     }
 
-    function exportHtml() {
-      const md = document.getElementById('md-editor').value.trim();
-      if (!md) {
-        alert('Please upload your Other.md file or paste your Markdown list first.');
-        return;
-      }
-
-      const safeMd = md.replace(/<\/script>/gi, '<\\/script>');
-      const clone = document.documentElement.cloneNode(true);
-      clone.querySelector('#raw-tabs').textContent = '\n' + safeMd + '\n';
-      clone.querySelector('#md-editor').textContent = '';
-      clone.querySelector('#groups-container').innerHTML = '';
-      clone.querySelector('#editor-panel').classList.add('hidden');
-
-      const finalHtml = '<!DOCTYPE html>\n' + clone.outerHTML;
-      const blob = new Blob([finalHtml], { type: 'text/html' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'index.html';
-      a.click();
+    function copyEverySingleUrl() {
+      const urls = parsedGroups.flatMap(g => g.links.map(l => l.url)).join('\n');
+      navigator.clipboard.writeText(urls).then(() => {
+        alert(`Copied all ${urls.split('\n').length} URLs across all groups!`);
+      });
     }
 
-    init();
+    function copyShortcutJson() {
+      const shortcutData = {};
+      parsedGroups.forEach(g => {
+        shortcutData[g.name] = g.links.map(l => l.url);
+      });
+      navigator.clipboard.writeText(JSON.stringify(shortcutData)).then(() => {
+        alert('Copied Tab Group JSON! Now run your Apple Shortcut.');
+      });
+    }
+
+    loadMarkdownFile();
   </script>
 </body>
 </html>
